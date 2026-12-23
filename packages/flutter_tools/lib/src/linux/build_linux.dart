@@ -195,6 +195,25 @@ Future<void> buildLinux(
   }
 }
 
+// Only diagnose a missing executable specifically recorded by CMake's Ninja generator.
+// A valid custom CMAKE_MAKE_PROGRAM or unrelated CMake error should retain the
+// normal error message.
+bool _cachedNinjaIsMissing(Directory buildDir, FileSystem fs) {
+  try {
+    final String? cachedNinja = firstMatchInFile(
+      buildDir.childFile('CMakeCache.txt'),
+      RegExp(r'^CMAKE_MAKE_PROGRAM:FILEPATH=(.*)$'),
+    )?.group(1);
+    return cachedNinja != null &&
+        fs.path.isAbsolute(cachedNinja) &&
+        (fs.path.basename(cachedNinja) == 'ninja' ||
+            fs.path.basename(cachedNinja) == 'ninja-build') &&
+        !fs.file(cachedNinja).existsSync();
+  } on FileSystemException {
+    return false;
+  }
+}
+
 Future<void> _runCmake(
   String buildModeName,
   Directory sourceDir,
@@ -206,6 +225,7 @@ Future<void> _runCmake(
 }) async {
   final BuildLinuxContext(
     :Analytics analytics,
+    :FileSystem fs,
     :ProcessManager processManager,
     :ProcessUtils processUtils,
     :UserMessages userMessages,
@@ -245,6 +265,12 @@ Future<void> _runCmake(
     trace: true,
   );
   if (result != 0) {
+    if (processManager.canRun('ninja') && _cachedNinjaIsMissing(buildDir, fs)) {
+      throwToolExit(
+        'Unable to generate build files. The cached Ninja executable no longer exists. '
+        "If Ninja was moved, run 'flutter clean' and try again.",
+      );
+    }
     throwToolExit('Unable to generate build files');
   }
   final Duration elapsedDuration = sw.elapsed;

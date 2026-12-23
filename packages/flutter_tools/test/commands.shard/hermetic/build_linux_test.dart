@@ -80,6 +80,7 @@ void main() {
     String buildMode, {
     String target = 'x64',
     void Function(List<String> command)? onRun,
+    int exitCode = 0,
   }) {
     return FakeCommand(
       command: <String>[
@@ -92,6 +93,7 @@ void main() {
       ],
       workingDirectory: '/build/linux/$target/$buildMode',
       onRun: onRun,
+      exitCode: exitCode,
     );
   }
 
@@ -311,6 +313,57 @@ void main() {
       throwsToolExit(message: 'CMake is required for Linux development.'),
     );
   });
+
+  for (final (
+        String description,
+        String? cachedNinja,
+        bool ninjaExists,
+        bool ninjaOnPath,
+        bool expectCleanHint,
+      )
+      in <(String, String?, bool, bool, bool)>[
+        ('missing cached Ninja', '/old/bin/ninja', false, true, true),
+        ('existing cached Ninja', '/usr/bin/ninja', true, true, false),
+        ('relative Ninja path', 'ninja', false, true, false),
+        ('missing Ninja sentinel', 'CMAKE_MAKE_PROGRAM-NOTFOUND', false, true, false),
+        ('missing cached ninja-build', '/old/bin/ninja-build', false, true, true),
+        ('non-Ninja executable', '/old/bin/custom-build-tool', false, true, false),
+        ('Ninja unavailable on PATH', '/old/bin/ninja', false, false, false),
+        ('no CMake cache', null, false, true, false),
+      ]) {
+    test('CMake failure with $description', () async {
+      final BuildCommand command = createBuildCommand();
+      setUpMockProjectFilesForBuild();
+      if (cachedNinja != null) {
+        fileSystem.file('/build/linux/x64/release/CMakeCache.txt')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('CMAKE_MAKE_PROGRAM:FILEPATH=$cachedNinja\n');
+        if (ninjaExists) {
+          fileSystem.file(cachedNinja).createSync(recursive: true);
+        }
+      }
+      if (!ninjaOnPath) {
+        processManager.excludedExecutables.add('ninja');
+      }
+      processManager.addCommand(cmakeCommand('release', exitCode: 1));
+
+      await expectLater(
+        createTestCommandRunner(command).run(const <String>['build', 'linux', '--no-pub']),
+        throwsToolExit(
+          message: expectCleanHint
+              ? 'Unable to generate build files. The cached Ninja executable no longer exists. '
+                    "If Ninja was moved, run 'flutter clean' and try again."
+              : RegExp(r'^Unable to generate build files$'),
+        ),
+      );
+      if (cachedNinja != null) {
+        expect(
+          fileSystem.file('/build/linux/x64/release/CMakeCache.txt').readAsStringSync(),
+          'CMAKE_MAKE_PROGRAM:FILEPATH=$cachedNinja\n',
+        );
+      }
+    });
+  }
 
   test('Handles argument error from missing ninja', () async {
     final BuildCommand command = createBuildCommand();
