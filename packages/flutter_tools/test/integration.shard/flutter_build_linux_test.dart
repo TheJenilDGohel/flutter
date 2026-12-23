@@ -80,6 +80,59 @@ void main() {
       );
     });
 
+    test('installs Linux plugin targets without build-tree RPATHs', () {
+      final ProcessResult createResult = processManager.runSync(<String>[
+        flutterBin,
+        ...getLocalEngineArguments(),
+        'create',
+        '--template=plugin',
+        '--platforms=linux',
+        'rpath_plugin',
+      ], workingDirectory: tempDir.path);
+      expect(createResult, const ProcessResultMatcher());
+
+      final Directory pluginRoot = tempDir.childDirectory('rpath_plugin');
+      final Directory linux = pluginRoot.childDirectory('linux');
+      linux.childFile('helper.cc').writeAsStringSync('int helper() { return 42; }');
+      linux.childFile('CMakeLists.txt').writeAsStringSync(r'''
+add_library(rpath_helper SHARED helper.cc)
+target_link_libraries(${PLUGIN_NAME} PRIVATE rpath_helper)
+set(rpath_plugin_bundled_targets rpath_helper PARENT_SCOPE)
+''', mode: FileMode.append);
+
+      final Directory example = pluginRoot.childDirectory('example');
+      final ProcessResult result = processManager.runSync(<String>[
+        flutterBin,
+        ...getLocalEngineArguments(),
+        'build',
+        'linux',
+        '--release',
+        '--no-pub',
+      ], workingDirectory: example.path);
+      expect(result, const ProcessResultMatcher());
+
+      final Directory bundleLib = fileSystem.directory(
+        fileSystem.path.join(example.path, 'build', 'linux', arch, 'release', 'bundle', 'lib'),
+      );
+      final File pluginFile = bundleLib.childFile('librpath_plugin_plugin.so');
+      expect(pluginFile, exists);
+      final ProcessResult dynamicResult = processManager.runSync(<String>[
+        'readelf',
+        '-d',
+        pluginFile.path,
+      ]);
+      expect(dynamicResult, const ProcessResultMatcher());
+      final List<String> rpaths = dynamicResult.stdout
+          .toString()
+          .split('\n')
+          .where((String line) => line.contains('(RPATH)') || line.contains('(RUNPATH)'))
+          .toList();
+      expect(rpaths, hasLength(1));
+      expect(rpaths.single, contains(r'[$ORIGIN]'));
+      expect(rpaths.single, isNot(contains(tempDir.path)));
+      expect(bundleLib.childFile('librpath_helper.so'), exists);
+    });
+
     test('bundles libvmservice_snapshot.so with cmake_minimum_required 3.14', () {
       final File cmakeLists = projectRoot.childDirectory('linux').childFile('CMakeLists.txt');
       final String original = cmakeLists.readAsStringSync();

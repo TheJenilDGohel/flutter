@@ -42,6 +42,14 @@ target_include_directories(${PLUGIN_NAME} INTERFACE
 target_link_libraries(${PLUGIN_NAME} PRIVATE flutter)
 target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::GTK)
 
+# List of non-imported shared library targets built by CMake that should be
+# installed beside the plugin. Add any such additional targets here instead of
+# their target-file expressions so CMake can apply their install RPATH.
+set({{projectName}}_bundled_targets
+  ""
+  PARENT_SCOPE
+)
+
 # List of absolute paths to libraries that should be bundled with the plugin.
 # This list could contain prebuilt libraries, or libraries created by an
 # external build triggered from this build file.

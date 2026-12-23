@@ -879,16 +879,36 @@ list(APPEND FLUTTER_FFI_PLUGIN_LIST
 )
 
 set(PLUGIN_BUNDLED_LIBRARIES)
+{{#isLinux}}
+set(PLUGIN_BUNDLED_TARGETS "")
+set(PLUGIN_BUNDLED_FILES "")
+{{/isLinux}}
 
 foreach(plugin ${FLUTTER_PLUGIN_LIST})
   add_subdirectory({{pluginsDir}}/${plugin}/{{os}} plugins/${plugin})
   target_link_libraries(${BINARY_NAME} PRIVATE ${plugin}_plugin)
+{{#isLinux}}
+  list(APPEND PLUGIN_BUNDLED_TARGETS ${plugin}_plugin ${${plugin}_bundled_targets})
+  list(APPEND PLUGIN_BUNDLED_FILES ${${plugin}_bundled_libraries})
+{{/isLinux}}
   list(APPEND PLUGIN_BUNDLED_LIBRARIES $<TARGET_FILE:${plugin}_plugin>)
+{{#isLinux}}
+  foreach(bundled_target ${${plugin}_bundled_targets})
+    list(APPEND PLUGIN_BUNDLED_LIBRARIES $<TARGET_FILE:${bundled_target}>)
+  endforeach(bundled_target)
+{{/isLinux}}
   list(APPEND PLUGIN_BUNDLED_LIBRARIES ${${plugin}_bundled_libraries})
 endforeach(plugin)
 
 foreach(ffi_plugin ${FLUTTER_FFI_PLUGIN_LIST})
   add_subdirectory({{pluginsDir}}/${ffi_plugin}/{{os}} plugins/${ffi_plugin})
+{{#isLinux}}
+  list(APPEND PLUGIN_BUNDLED_TARGETS ${${ffi_plugin}_bundled_targets})
+  list(APPEND PLUGIN_BUNDLED_FILES ${${ffi_plugin}_bundled_libraries})
+  foreach(bundled_target ${${ffi_plugin}_bundled_targets})
+    list(APPEND PLUGIN_BUNDLED_LIBRARIES $<TARGET_FILE:${bundled_target}>)
+  endforeach(bundled_target)
+{{/isLinux}}
   list(APPEND PLUGIN_BUNDLED_LIBRARIES ${${ffi_plugin}_bundled_libraries})
 endforeach(ffi_plugin)
 ''';
@@ -1060,6 +1080,7 @@ Future<void> _writeLinuxPluginFiles(
   );
   final context = <String, Object>{
     'os': 'linux',
+    'isLinux': true,
     'methodChannelPlugins': linuxMethodChannelPlugins,
     'ffiPlugins': linuxFfiPlugins,
     'pluginsDir': _cmakeRelativePluginSymlinkDirectoryPath(project.linux),
@@ -1235,6 +1256,7 @@ Future<void> writeWindowsPluginFiles(
   );
   final context = <String, Object>{
     'os': 'windows',
+    'isLinux': false,
     'methodChannelPlugins': windowsMethodChannelPlugins,
     'ffiPlugins': windowsFfiPlugins,
     'pluginsDir': _cmakeRelativePluginSymlinkDirectoryPath(project.windows),

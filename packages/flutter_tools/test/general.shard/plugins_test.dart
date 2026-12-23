@@ -1790,6 +1790,24 @@ flutter:
           contents,
           contains(r'list(APPEND PLUGIN_BUNDLED_LIBRARIES ${${plugin}_bundled_libraries})'),
         );
+        expect(
+          contents,
+          contains(
+            r'list(APPEND PLUGIN_BUNDLED_TARGETS ${plugin}_plugin ${${plugin}_bundled_targets})',
+          ),
+        );
+        expect(
+          contents,
+          contains(r'list(APPEND PLUGIN_BUNDLED_FILES ${${plugin}_bundled_libraries})'),
+        );
+        expect(
+          contents,
+          contains(r'list(APPEND PLUGIN_BUNDLED_LIBRARIES $<TARGET_FILE:${bundled_target}>)'),
+        );
+        expect(
+          contents,
+          contains(r'list(APPEND PLUGIN_BUNDLED_FILES ${${ffi_plugin}_bundled_libraries})'),
+        );
       });
 
       test('Generated Linux plugin files sorts by plugin name when independent', () async {
@@ -1938,6 +1956,8 @@ flutter:
         );
 
         final File pluginCmakeFile = windowsProject.generatedPluginCmakeFile;
+        expect(pluginCmakeFile.readAsStringSync(), isNot(contains('PLUGIN_BUNDLED_TARGETS')));
+        expect(pluginCmakeFile.readAsStringSync(), isNot(contains('PLUGIN_BUNDLED_FILES')));
         final File pluginRegistrant = windowsProject.managedDirectory.childFile(
           'generated_plugin_registrant.cc',
         );
